@@ -135,6 +135,14 @@ service cloud.firestore {
 
     // 2. Catalog Items (Kho đồ 0đ P2P C2C)
     match /catalog_items/{itemId} {
+      function visibleStatus(status) {
+        return status in [
+          'available', 'reserved', 'completed',
+          'Sẵn sàng nhận đồ', 'Đã có người hẹn', 'Đã trao tặng',
+          'sẵn sàng nhận đồ', 'đã có người hẹn', 'đã trao tặng'
+        ];
+      }
+
       function changedOnly(fields) {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
       }
@@ -203,7 +211,7 @@ service cloud.firestore {
               (!(donorConfirmed && requesterConfirmed) && request.resource.data.status == 'reserved'));
       }
 
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && visibleStatus(resource.data.status);
       allow create: if request.auth != null
         && request.resource.data.donorId == request.auth.uid
         && request.resource.data.status == 'available'
@@ -237,6 +245,7 @@ service cloud.firestore {
         }
 
         allow read: if request.auth != null && docId == 'pickup'
+          && visibleStatus(parentBefore().status)
           && (request.auth.uid == parentBefore().donorId ||
               request.auth.uid == parentBefore().get('reservedRequesterId', null));
         allow create, update: if request.auth != null && docId == 'pickup'
@@ -630,16 +639,16 @@ service cloud.firestore {
     // 5. Campaigns & Hubs (Chiến dịch & Trạm tiếp nhận - Công khai để xem)
     // Chỉ chiến dịch đã công khai (đang mở hoặc đã đóng) được đọc; bản nháp không lộ ra app.
     // Mọi thao tác ghi đi qua backend (campaigns-api.cjs) bằng Admin SDK, kể cả System Admin.
-    // TODO: khoá đọc trực tiếp (read: if false) khi mọi client đã đọc qua GET /v1/public/campaigns
-    // và /v1/public/hubs (public-data-api.cjs) — doc còn chứa createdByUid/updatedByUid.
+    // TODO: khoá đọc trực tiếp chiến dịch khi mọi client đã đọc qua GET /v1/public/campaigns
+    // (public-data-api.cjs) — doc còn chứa createdByUid/updatedByUid.
     match /campaigns/{campaignId} {
       allow read: if resource.data.status in ['active', 'closed'];
       allow write: if false;
     }
 
     match /hubs/{hubId} {
-      allow read: if true;
-      allow write: if false;
+      // Client lấy điểm hoạt động và các trường công khai qua GET /v1/public/hubs.
+      allow read, write: if false;
     }
   }
 }

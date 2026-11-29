@@ -76,4 +76,20 @@ final class CampaignRecordTests: XCTestCase {
         badCoordinate["latitude"] = 200
         XCTAssertNil(HubRecord(id: "hub-bad", data: badCoordinate))
     }
+
+    func testPublicHubResponseUsesRecordValidation() throws {
+        let json = """
+        {
+          "hubs": [
+            {"id":"active","name":"Hải Châu","status":"active","latitude":16.06,"longitude":108.22,"isDemo":false},
+            {"id":"hidden","name":"Trạm đã ẩn","status":"inactive","latitude":16.06,"longitude":108.22},
+            {"id":"bad","name":"Trạm lỗi","status":"active","latitude":200,"longitude":108.22}
+          ]
+        }
+        """
+        let hubs = try HubRecord.decodePublicList(Data(json.utf8))
+        XCTAssertEqual(hubs.map(\.id), ["active"])
+        XCTAssertEqual(hubs.first?.isDemo, false)
+        XCTAssertThrowsError(try HubRecord.decodePublicList(Data("{}".utf8)))
+    }
 }

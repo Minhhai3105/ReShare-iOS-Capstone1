@@ -97,7 +97,7 @@ struct CampaignRecord: Hashable {
     }
 }
 
-/// Điểm tiếp nhận đọc từ collection `hubs` (nạp bằng backend/scripts/seed-hubs.cjs).
+/// Dữ liệu công khai của một điểm tiếp nhận đang hoạt động.
 struct HubRecord: Hashable, Identifiable {
     let id: String
     let name: String
@@ -121,5 +121,16 @@ struct HubRecord: Hashable, Identifiable {
         self.openHours = data["openHours"] as? String ?? ""
         // Thiếu cờ thì coi như minh hoạ: thà nói thiếu còn hơn để người dùng mang đồ tới điểm không có người nhận.
         self.isDemo = data["isDemo"] as? Bool ?? true
+    }
+
+    static func decodePublicList(_ data: Data) throws -> [HubRecord] {
+        guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let hubs = response["hubs"] as? [[String: Any]] else {
+            throw URLError(.cannotParseResponse)
+        }
+        return hubs.compactMap { data in
+            guard let id = data["id"] as? String, !id.isEmpty else { return nil }
+            return HubRecord(id: id, data: data)
+        }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 }
