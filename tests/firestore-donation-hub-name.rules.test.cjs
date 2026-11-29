@@ -26,6 +26,11 @@ test('Tên điểm lưu kèm đơn phải đúng tên trong hubs; đơn không c
       }
     });
     const donor = env.authenticatedContext('donor').firestore();
+    const anonymous = env.unauthenticatedContext().firestore();
+    await assertFails(anonymous.doc('hubs/hub-cu').get());
+    await assertFails(donor.doc('hubs/hub-haichau').get());
+    await assertFails(donor.collection('hubs').where('status', '==', 'active').get());
+
     const donation = (recordId, index, extra) => ({
       id: recordId, donorId: 'donor', title: 'Sách giáo khoa', description: 'Còn dùng tốt',
       category: 'books', condition: 'good', status: 'pending', createdAt: new Date(),

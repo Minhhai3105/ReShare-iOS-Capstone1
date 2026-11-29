@@ -255,15 +255,17 @@ final class FirestoreService: FirestoreServiceProtocol {
         return CampaignRecord.openForDisplay(records).map(DonationCampaign.init(record:))
     }
 
-    /// Điểm tiếp nhận đang hoạt động (nạp bằng backend/scripts/seed-hubs.cjs).
+    /// Điểm tiếp nhận đang hoạt động, chỉ lấy các trường công khai do API trả về.
     func fetchActiveHubs() async throws -> [HubRecord] {
-        let snapshot = try await db.collection(Constants.FirestoreCollections.hubs)
-            .whereField("status", isEqualTo: "active")
-            .limit(to: 50)
-            .getDocuments()
-        return snapshot.documents
-            .compactMap { HubRecord(id: $0.documentID, data: $0.data()) }
-            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        guard let baseURL = ReShareAPIConfiguration.configuredBaseURL() else {
+            throw URLError(.badURL)
+        }
+        let url = baseURL.appendingPathComponent("v1/public/hubs")
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw URLError(.badServerResponse)
+        }
+        return try HubRecord.decodePublicList(data)
     }
 
     /// Đổi Timestamp sang Date để tầng Core (CampaignRecord) không phụ thuộc Firebase.
@@ -439,7 +441,12 @@ final class FirestoreService: FirestoreServiceProtocol {
 
     /// Lấy một trang món đồ 0đ mới nhất tại Đà Nẵng; truyền `cursor` của trang trước để tải tiếp
     func fetchCatalogItems(pageSize: Int = 30, after cursor: CatalogPageCursor? = nil) async throws -> CatalogPage {
+        // Giữ các giá trị tiếng Việt của bài cũ mà app vẫn đọc được.
+        let visibleStatuses = CatalogItemStatus.allCases.flatMap {
+            [$0.rawValue, $0.displayText, $0.displayText.lowercased()]
+        }
         var query = db.collection(Constants.FirestoreCollections.catalogItems)
+            .whereField("status", in: visibleStatuses)
             .order(by: "createdAt", descending: true)
             .limit(to: pageSize)
         if let cursor {
