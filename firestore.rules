@@ -211,7 +211,11 @@ service cloud.firestore {
               (!(donorConfirmed && requesterConfirmed) && request.resource.data.status == 'reserved'));
       }
 
-      allow read: if request.auth != null && visibleStatus(resource.data.status);
+      // App đăng bài bằng transaction đọc document trước khi tạo (createIfAbsent), nên đọc
+      // document chưa tồn tại phải được phép; bài đã có mà không hiển thị thì vẫn bị chặn.
+      allow get: if request.auth != null
+        && (resource == null || visibleStatus(resource.data.status));
+      allow list: if request.auth != null && visibleStatus(resource.data.status);
       allow create: if request.auth != null
         && request.resource.data.donorId == request.auth.uid
         && request.resource.data.status == 'available'
