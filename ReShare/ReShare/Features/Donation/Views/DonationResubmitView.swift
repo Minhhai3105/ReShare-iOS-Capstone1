@@ -91,7 +91,12 @@ struct DonationResubmitView: View {
             .navigationTitle("Bổ sung thông tin")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() }.disabled(saving) } }
             .interactiveDismissDisabled(saving)
-            .onChange(of: [title, notes, category.rawValue, condition.rawValue, unit.rawValue, quantity]) { _, _ in requestKey = UUID().uuidString; pendingRequest = nil }
+            .onChange(of: title) { _, _ in invalidatePendingRequestIfNeeded() }
+            .onChange(of: notes) { _, _ in invalidatePendingRequestIfNeeded() }
+            .onChange(of: category) { _, _ in invalidatePendingRequestIfNeeded() }
+            .onChange(of: condition) { _, _ in invalidatePendingRequestIfNeeded() }
+            .onChange(of: unit) { _, _ in invalidatePendingRequestIfNeeded() }
+            .onChange(of: quantity) { _, _ in invalidatePendingRequestIfNeeded() }
             .task(id: selectedPhotos) {
                 let selection = selectedPhotos
                 loadingPhotos = true
@@ -109,6 +114,14 @@ struct DonationResubmitView: View {
                 error = !selection.isEmpty && photos.count != selection.count ? "Có ảnh chưa đọc được. Vui lòng chọn lại." : nil
             }
         }
+    }
+
+    private func invalidatePendingRequestIfNeeded() {
+        // Chỉ cấp lại idempotencyKey khi người dùng sửa dữ liệu sau một lần bấm gửi trước đó,
+        // tránh cấp phát mảng và đổi @State requestKey ở mỗi ký tự gõ.
+        guard pendingRequest != nil else { return }
+        pendingRequest = nil
+        requestKey = UUID().uuidString
     }
 
     private func submit() {

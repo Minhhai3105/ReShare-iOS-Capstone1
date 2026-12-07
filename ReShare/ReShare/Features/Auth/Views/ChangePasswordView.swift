@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct ChangePasswordView: View {
+    private enum Field: Hashable {
+        case currentPassword
+        case newPassword
+        case confirmation
+    }
+
     @Environment(\.dismiss) private var dismiss
     @State private var currentPassword = ""
     @State private var newPassword = ""
@@ -9,7 +15,7 @@ struct ChangePasswordView: View {
     @State private var isSaving = false
     @State private var showSuccess = false
     @State private var requestError: String?
-    @FocusState private var isEditing: Bool
+    @FocusState private var focusedField: Field?
 
     private var validationError: String? {
         if currentPassword.isEmpty { return "Vui lòng nhập mật khẩu hiện tại." }
@@ -23,9 +29,32 @@ struct ChangePasswordView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    passwordField("Mật khẩu hiện tại", text: $currentPassword, contentType: .password)
-                    passwordField("Mật khẩu mới", text: $newPassword, contentType: .newPassword)
-                    passwordField("Nhập lại mật khẩu mới", text: $confirmation, contentType: .newPassword)
+                    passwordField(
+                        "Mật khẩu hiện tại",
+                        text: $currentPassword,
+                        field: .currentPassword,
+                        contentType: .password,
+                        submitLabel: .next,
+                        onSubmit: { focusedField = .newPassword }
+                    )
+                    // Dùng .oneTimeCode cho 2 ô mật khẩu mới khi app chưa cấu hình Associated Domains trả phí
+                    // để tránh tiến trình AutoFill/Strong Password khóa bàn phím và che ô nhập lại.
+                    passwordField(
+                        "Mật khẩu mới",
+                        text: $newPassword,
+                        field: .newPassword,
+                        contentType: .oneTimeCode,
+                        submitLabel: .next,
+                        onSubmit: { focusedField = .confirmation }
+                    )
+                    passwordField(
+                        "Nhập lại mật khẩu mới",
+                        text: $confirmation,
+                        field: .confirmation,
+                        contentType: .oneTimeCode,
+                        submitLabel: .done,
+                        onSubmit: { focusedField = nil }
+                    )
 
                     if let error = (didSubmit ? validationError : nil) ?? requestError {
                         Text(error)
@@ -47,7 +76,6 @@ struct ChangePasswordView: View {
                 }
                 .padding(20)
             }
-            .scrollDismissesKeyboard(.interactively)
             .background(AppColors.background.ignoresSafeArea())
             .navigationTitle("Đổi mật khẩu")
             .navigationBarTitleDisplayMode(.inline)
@@ -65,16 +93,28 @@ struct ChangePasswordView: View {
         .onDisappear(perform: clearPasswords)
     }
 
-    private func passwordField(_ label: String, text: Binding<String>, contentType: UITextContentType) -> some View {
+    private func passwordField(
+        _ label: String,
+        text: Binding<String>,
+        field: Field,
+        contentType: UITextContentType,
+        submitLabel: SubmitLabel,
+        onSubmit: @escaping () -> Void
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label)
                 .scaledFont(size: 14, weight: .semibold)
                 .foregroundStyle(AppColors.textPrimary)
             SecureField(label, text: text)
                 .textContentType(contentType)
-                .focused($isEditing)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focusedField, equals: field)
+                .submitLabel(submitLabel)
+                .onSubmit(onSubmit)
                 .disabled(isSaving)
-                .padding(14)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .background(.background, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppColors.border, lineWidth: 1))
         }
@@ -91,7 +131,7 @@ struct ChangePasswordView: View {
         didSubmit = true
         requestError = nil
         guard validationError == nil else { return }
-        isEditing = false
+        focusedField = nil
         isSaving = true
         Task {
             defer { isSaving = false }
