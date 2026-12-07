@@ -21,11 +21,7 @@ struct OnboardingItem: Identifiable {
 
 // MARK: - 2. Giao diện chính Onboarding
 struct OnboardingView: View {
-    // Lưu cờ vào UserDefaults để không hiển thị lại sau khi đã xem xong
-    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding: Bool = false
-    
-    // Quản lý trang hiện tại (0, 1, 2)
-    @State private var currentPage: Int = 0
+    @Binding var currentPage: Int
     
     // Callback khi hoàn tất hoặc bấm Bỏ qua
     var onFinished: () -> Void
@@ -98,6 +94,7 @@ struct OnboardingView: View {
                     .padding(.bottom, 20)
             }
         }
+        .accessibilityIdentifier("onboardingView")
     }
     
     // MARK: - Subviews
@@ -115,6 +112,7 @@ struct OnboardingView: View {
                         .foregroundColor(AppColors.primary)
                 }
                 .accessibilityLabel("Trang trước")
+                .accessibilityIdentifier("onboardingBackButton")
             } else {
                 HStack(spacing: 6) {
                     Image("AvatarApp")
@@ -148,6 +146,7 @@ struct OnboardingView: View {
                 }
                 .scaledFont(size: 14, weight: .medium)
                 .foregroundColor(AppColors.textSecondary)
+                .accessibilityIdentifier("onboardingSkipButton")
             } else if currentPage > 0 {
                 Color.clear.frame(width: 44, height: 20)
             }
@@ -201,12 +200,13 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 20)
             
-            // 2. Tiêu đề và nội dung (Khóa chiều cao để thẻ trắng không bị nhảy vị trí khi lướt)
+            // 2. Tiêu đề và nội dung (Giữ chiều cao tối thiểu đồng nhất để thẻ trắng không nhảy, không cắt chữ dòng 3)
             VStack(spacing: 10) {
                 Text(step.title)
                     .scaledFont(size: 24, weight: .bold, design: .rounded)
                     .foregroundColor(AppColors.primary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 
                 Text(step.description)
                     .scaledFont(size: 15, weight: .regular)
@@ -214,8 +214,9 @@ struct OnboardingView: View {
                     .multilineTextAlignment(.center)
                     .lineSpacing(4)
                     .padding(.horizontal, 16)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(height: 95, alignment: .top)
+            .frame(minHeight: 118, alignment: .top)
             
             Spacer()
         }
@@ -255,10 +256,12 @@ struct OnboardingView: View {
             .cornerRadius(16)
             .shadow(color: AppColors.primary.opacity(0.3), radius: 8, x: 0, y: 4)
         }
+        .accessibilityIdentifier("onboardingActionButton")
     }
     
     private var footerNoteView: some View {
-        let currentItem = steps[currentPage]
+        let safeIndex = min(max(currentPage, 0), steps.count - 1)
+        let currentItem = steps[safeIndex]
         return HStack(spacing: 6) {
             Image(systemName: currentItem.footerIcon)
                 .scaledFont(size: 11)
@@ -269,7 +272,6 @@ struct OnboardingView: View {
     }
     
     private func finishOnboarding() {
-        hasSeenOnboarding = true
         withAnimation(.easeInOut(duration: 0.4)) {
             onFinished()
         }
@@ -278,5 +280,5 @@ struct OnboardingView: View {
 
 // MARK: - Preview Canvas
 #Preview {
-    OnboardingView(onFinished: {})
+    OnboardingView(currentPage: .constant(0), onFinished: {})
 }

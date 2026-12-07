@@ -96,6 +96,7 @@ final class AuthService: AuthServiceProtocol {
     
     func signUp(email: String, password: String) async throws -> String {
         let result = try await Auth.auth().createUser(withEmail: email, password: password)
+        AccountOnboarding.recordCreation(for: result.user.uid)
         return result.user.uid
     }
     
@@ -123,6 +124,9 @@ final class AuthService: AuthServiceProtocol {
     func signInWithGoogle(presenting viewController: UIViewController) async throws -> String? {
         guard let credential = try await googleCredential(presenting: viewController) else { return nil }
         let authResult = try await Auth.auth().signIn(with: credential)
+        if authResult.additionalUserInfo?.isNewUser == true {
+            AccountOnboarding.recordCreation(for: authResult.user.uid)
+        }
         return authResult.user.uid
     }
 

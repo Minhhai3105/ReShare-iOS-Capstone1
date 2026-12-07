@@ -113,6 +113,7 @@ enum AccountDeletionService {
         }
         let summary = payload["summary"] as? [String: Any]
         deleted = true
+        AccountOnboarding.clear(for: user.uid)
         var localDraftsPending = false
         do { try await CatalogPublishQueue.shared.discardDrafts(donorId: user.uid) }
         catch { localDraftsPending = true }

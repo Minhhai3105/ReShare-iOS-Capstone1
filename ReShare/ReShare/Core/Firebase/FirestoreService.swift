@@ -159,17 +159,21 @@ final class FirestoreService: FirestoreServiceProtocol {
             let profile = UserProfile(id: userId, email: email, displayName: name, phoneNumber: "", role: .donor, createdAt: Date())
             let encoded = try Firestore.Encoder().encode(profile)
             let reference = db.collection(Constants.FirestoreCollections.users).document(userId)
-            _ = try await db.runTransaction { transaction, errorPointer -> Any? in
+            let created = try await db.runTransaction { transaction, errorPointer -> Any? in
                 do {
                     let document = try transaction.getDocument(reference)
                     if !document.exists {
                         transaction.setData(encoded, forDocument: reference)
+                        return true
                     }
-                    return true
+                    return false
                 } catch {
                     errorPointer?.pointee = error as NSError
                     return nil
                 }
+            }
+            if created as? Bool == true {
+                AccountOnboarding.recordCreation(for: userId)
             }
             return try await fetchUserProfile(userId: userId)
         }
