@@ -3,6 +3,12 @@ import OSLog
 
 /// Màn hình Đăng đồ 0đ cộng đồng (P2P Trao tặng trực tiếp giữa người dân Đà Nẵng)
 struct CatalogItemPublishView: View {
+    private enum Field: Hashable {
+        case itemTitle
+        case pickupAddress
+        case donorNote
+    }
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
 
@@ -26,7 +32,7 @@ struct CatalogItemPublishView: View {
     @State private var publishStatus: String = ""
     @State private var errorMessage: String? = nil
     @State private var itemDocumentId: String = "cat_\(UUID().uuidString.lowercased())"
-    @FocusState private var isInputFocused: Bool
+    @FocusState private var focusedField: Field?
     private let publishLogger = Logger(subsystem: "ReShare", category: "CatalogPublish")
     private let missingTitleMessage = "Vui lòng nhập tên món đồ"
 
@@ -244,7 +250,9 @@ struct CatalogItemPublishView: View {
                         .foregroundColor(textDark)
 
                     TextField("vd: Áo khoác phao ấm, Bộ sách...", text: $itemTitle)
-                        .focused($isInputFocused)
+                        .focused($focusedField, equals: .itemTitle)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .pickupAddress }
                         .onChange(of: itemTitle) { _, title in
                             if errorMessage == missingTitleMessage,
                                !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -253,6 +261,7 @@ struct CatalogItemPublishView: View {
                         }
                         .foregroundColor(textDark)
                         .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(Color.white)
                         .cornerRadius(12)
@@ -331,9 +340,12 @@ struct CatalogItemPublishView: View {
                         .foregroundColor(textDark)
 
                     TextField("vd: Gần Chợ Mới, Đường Lê Duẩn...", text: $pickupAddress)
-                        .focused($isInputFocused)
+                        .focused($focusedField, equals: .pickupAddress)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .donorNote }
                         .foregroundColor(textDark)
                         .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .background(Color.white)
                         .cornerRadius(12)
@@ -354,7 +366,7 @@ struct CatalogItemPublishView: View {
                 .foregroundColor(sectionHeaderColor)
 
             TextEditor(text: $donorNote)
-                .focused($isInputFocused)
+                .focused($focusedField, equals: .donorNote)
                 .foregroundColor(textDark)
                 .frame(height: 90)
                 .padding(8)
@@ -415,7 +427,7 @@ struct CatalogItemPublishView: View {
         }
 
         isPublishing = true
-        isInputFocused = false
+        focusedField = nil
         publishStatus = "Đang lưu bản chờ trên máy..."
         errorMessage = nil
 
