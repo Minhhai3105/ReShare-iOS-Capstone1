@@ -156,6 +156,7 @@ struct LoginView: View {
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
@@ -167,14 +168,18 @@ struct LoginView: View {
                         .foregroundStyle(AppColors.textTertiary)
                         .frame(width: 20)
 
-                    if isPasswordVisible {
-                        TextField("Mật khẩu", text: $viewModel.password)
-                            .scaledFont(size: 15)
-                            .textContentType(.none)
-                    } else {
-                        SecureField("Mật khẩu", text: $viewModel.password)
-                            .scaledFont(size: 15)
+                    Group {
+                        if isPasswordVisible {
+                            TextField("Mật khẩu", text: $viewModel.password)
+                                .textContentType(.none)
+                        } else {
+                            SecureField("Mật khẩu", text: $viewModel.password)
+                        }
                     }
+                    .scaledFont(size: 15)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     Button(action: { isPasswordVisible.toggle() }) {
                         Image(systemName: isPasswordVisible ? "eye" : "eye.slash")
@@ -200,9 +205,11 @@ struct LoginView: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 52)
-            .background(Color.white)
-            .cornerRadius(14)
-            .shadow(color: Color.black.opacity(0.02), radius: 6, x: 0, y: 2)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.02), radius: 6, x: 0, y: 2)
+            )
         }
     }
 
@@ -325,7 +332,7 @@ struct LoginView: View {
     // Đăng nhập Google lần đầu là tạo tài khoản mà không qua màn Đăng ký, nên nói rõ việc đồng ý
     // Điều khoản & Chính sách ngay dưới nút (giống ô đồng ý ở màn Đăng ký, App Store 1.2 và 5.1.1).
     private var googleConsentText: some View {
-        Text(googleConsentMarkdown)
+        Text(Self.googleConsentMarkdown)
             .scaledFont(size: 12)
             .foregroundColor(AppColors.textSecondary)
             .tint(AppColors.primary)
@@ -333,12 +340,12 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
     }
 
-    private var googleConsentMarkdown: AttributedString {
+    private static let googleConsentMarkdown: AttributedString = {
         let markdown = "Tiếp tục với Google là bạn đồng ý với "
             + "[Điều khoản sử dụng](\(Constants.Links.termsOfUse.absoluteString)) và "
             + "[Chính sách quyền riêng tư](\(Constants.Links.privacyPolicy.absoluteString)) của ReShare."
         return (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
-    }
+    }()
 
     // MARK: - 8. Sign Up Link
     private var signUpLinkView: some View {
