@@ -135,16 +135,21 @@ struct CatalogItemPublishView: View {
         }
         .onAppear {
             guard !hasRequestedAISuggestion,
-                  let firstImage = capturedImages.first else { return }
+                  !capturedImages.isEmpty else { return }
 
             hasRequestedAISuggestion = true
-            aiCategoryMessage = "AI đang gợi ý danh mục..."
+            aiCategoryMessage = "AI đang gợi ý danh mục từ \(capturedImages.count) ảnh..."
 
-            CatalogCategoryClassifier.predict(from: firstImage) { prediction in
+            CatalogCategoryClassifier.predictAll(from: capturedImages) { prediction in
                 guard !didChooseCategory else { return }
 
                 guard let prediction else {
                     aiCategoryMessage = "AI chưa phân loại được; hãy chọn danh mục trước khi đăng."
+                    return
+                }
+
+                if prediction.photosDisagree {
+                    aiCategoryMessage = "Các ảnh có vẻ không cùng một loại đồ; hãy chọn danh mục thủ công."
                     return
                 }
 
@@ -156,7 +161,7 @@ struct CatalogItemPublishView: View {
 
                 selectedCategory = match.0
                 selectedIcon = match.1
-                aiCategoryMessage = "AI gợi ý: \(match.0) (\(Int((prediction.confidence * 100).rounded()))%). Bạn có thể chọn lại."
+                aiCategoryMessage = "AI gợi ý (xem \(prediction.photoCount) ảnh): \(match.0) (\(Int((prediction.confidence * 100).rounded()))%). Bạn có thể chọn lại."
             }
         }
     }

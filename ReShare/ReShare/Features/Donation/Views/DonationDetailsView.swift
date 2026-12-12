@@ -46,7 +46,7 @@ struct DonationDetailsView: View {
     @State private var quantityText: String = ""
     @State private var selectedUnit: DonationUnit = .piece
     @State private var selectedCategory: DonationCategory = .clothing
-    @State private var aiPrediction: CatalogCategoryClassifier.Prediction? = nil
+    @State private var aiPrediction: CatalogCategoryClassifier.MultiPrediction? = nil
     @State private var isClassifying: Bool = false
     @State private var didClassify: Bool = false
     @State private var didConfirmCategory: Bool = false
@@ -127,7 +127,7 @@ struct DonationDetailsView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             if let campaign { selectedCategory = campaign.donationCategory }
-            classifyFirstPhoto()
+            classifyAllPhotos()
         }
         .task { await loadHubs() }
         .toolbar(.visible, for: .navigationBar)
@@ -259,13 +259,18 @@ struct DonationDetailsView: View {
                 )
 
                 if isClassifying {
-                    Text("Đang phân tích ảnh đầu tiên… Bạn vẫn có thể chọn danh mục thủ công.")
+                    Text("Đang phân tích \(capturedImages.count) ảnh… Bạn vẫn có thể chọn danh mục thủ công.")
                         .scaledFont(size: 12)
                         .foregroundColor(textMuted)
                 } else if let aiPrediction {
-                    Text("AI gợi ý: \(aiPrediction.category.title) · \(Int((aiPrediction.confidence * 100).rounded()))% tin cậy\(aiPrediction.confidence < 0.6 ? " (thấp, hãy chọn thủ công)" : "")")
+                    Text("AI gợi ý (xem \(aiPrediction.photoCount) ảnh): \(aiPrediction.category.title) · \(Int((aiPrediction.confidence * 100).rounded()))% tin cậy\(aiPrediction.confidence < 0.6 ? " (thấp, hãy chọn thủ công)" : "")")
                         .scaledFont(size: 12)
                         .foregroundColor(textMuted)
+                    if aiPrediction.photosDisagree {
+                        Text("Các ảnh có vẻ không cùng một loại đồ. Mỗi đơn chỉ gửi một loại, hãy kiểm tra lại ảnh.")
+                            .scaledFont(size: 12, weight: .semibold)
+                            .foregroundColor(Color(red: 0.85, green: 0.45, blue: 0.10))
+                    }
                     if let campaign, aiPrediction.confidence >= 0.6, aiPrediction.category != campaign.donationCategory {
                         Text("Ảnh có vẻ là \(aiPrediction.category.title.lowercased()), nhưng chiến dịch này chỉ nhận \(campaign.categoryTitle.lowercased()). Hãy kiểm tra lại món đồ hoặc quyên góp tự do.")
                             .scaledFont(size: 12, weight: .semibold)
@@ -733,19 +738,23 @@ struct DonationDetailsView: View {
         return "Không thể chuẩn bị hoặc tải ảnh lên. Vui lòng thử lại."
     }
 
-    private func classifyFirstPhoto() {
-        guard !didClassify, !isClassifying, let image = capturedImages.first else { return }
+    private func classifyAllPhotos() {
+        guard !didClassify, !isClassifying, !capturedImages.isEmpty else { return }
         isClassifying = true
-        CatalogCategoryClassifier.predict(from: image) { prediction in
+        CatalogCategoryClassifier.predictAll(from: capturedImages) { prediction in
             aiPrediction = prediction
             isClassifying = false
             didClassify = true
-            // Có chiến dịch thì danh mục đã khoá theo chiến dịch, AI chỉ để cảnh báo nếu lệch.
-            if let prediction, prediction.confidence >= 0.6, !didConfirmCategory, campaign == nil {
+            // Có chiến dịch thì danh mục đã khoá theo chiến dịch; ảnh lệch loại thì bắt người tặng tự chọn.
+            if let prediction,
+               prediction.confidence >= 0.6,
+               !prediction.photosDisagree,
+               !didConfirmCategory,
+               campaign == nil {
                 selectedCategory = prediction.category
             }
             if let prediction {
-                print("[Core ML] \(CatalogCategoryClassifier.modelVersion): \(Int(prediction.durationMs.rounded())) ms")
+                print("[Core ML] \(CatalogCategoryClassifier.modelVersion): \(prediction.photoCount) ảnh, \(Int(prediction.durationMs.rounded())) ms")
             }
         }
     }
