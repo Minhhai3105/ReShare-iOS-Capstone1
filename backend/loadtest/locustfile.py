@@ -8,10 +8,12 @@ Chạy (thư mục backend, backend local ở http://127.0.0.1:3100, đã chạy
   locust -f loadtest/locustfile.py --host http://127.0.0.1:3100
 """
 import itertools
+import json
 import os
 import random
+import time
 
-from locust import HttpUser, LoadTestShape, between, task
+from locust import HttpUser, LoadTestShape, between, events, task
 
 AUTH = os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
 PASSWORD = "LoadTest-Emulator-2026"  # chỉ tồn tại trong Auth Emulator (xem common.cjs)
@@ -79,3 +81,29 @@ class StepRamp(LoadTestShape):
         if index >= len(self.steps):
             return None
         return self.steps[index], self.spawn_rate
+
+# Record backend requests by the stage in which they started. Auth is reported
+# by Locust separately and does not contribute to the backend stage table.
+_run_started = None
+
+@events.test_start.add_listener
+def begin_recording(environment, **kwargs):
+    global _run_started
+    if environment.host != "http://127.0.0.1:3100" or AUTH != "127.0.0.1:9099":
+        raise SystemExit("Expected a loopback backend and a loopback Auth Emulator")
+    _run_started = time.time()
+
+@events.request.add_listener
+def record_request(name, response_time, response, exception, start_time, **kwargs):
+    path = os.environ.get("RESHARE_RAMP_REQUESTS")
+    if not path or not name.startswith("GET /v1/") or _run_started is None:
+        return
+    with open(path, "a", encoding="utf-8") as output:
+        output.write(json.dumps({
+            "stage": int(max(0, start_time - _run_started) // StepRamp.step_seconds),
+            "name": name,
+            "ms": response_time,
+            "status": response.status_code if response is not None else None,
+            "error": str(exception) if exception else None,
+            "body": response.text if response is not None and response.status_code == 500 else None,
+        }) + "\n")
