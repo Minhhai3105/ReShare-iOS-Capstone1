@@ -25,7 +25,7 @@ const questions = [
   },
   {
     question: 'AI hoạt động như thế nào?',
-    answer: 'Khi quyên góp hoặc đăng món ở Kho đồ 0đ, AI chạy trên điện thoại phân tích ảnh đầu tiên để gợi ý danh mục Sách vở, Quần áo hoặc Gia dụng. Nếu độ tin cậy thấp, ứng dụng để bạn tự chọn. Người dùng luôn kiểm tra và có thể chọn lại.',
+    answer: 'Khi quyên góp hoặc đăng món ở Kho đồ 0đ, AI chạy trên điện thoại phân tích tất cả ảnh bạn chụp (3–6 ảnh) để gợi ý danh mục Sách vở, Quần áo hoặc Gia dụng. Nếu độ tin cậy thấp hoặc các ảnh có vẻ không cùng một loại đồ, ứng dụng để bạn tự chọn. Người dùng luôn kiểm tra và có thể chọn lại.',
   },
   {
     question: 'Tôi có thể đổi danh mục AI gợi ý không?',
