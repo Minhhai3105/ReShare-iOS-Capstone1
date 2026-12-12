@@ -13,6 +13,14 @@ enum CatalogCategoryClassifier {
         let durationMs: Double
     }
 
+    struct MultiPrediction {
+        let category: DonationCategory
+        let confidence: Double
+        let photoCount: Int
+        let photosDisagree: Bool
+        let durationMs: Double
+    }
+
     static func suggest(from image: UIImage, completion: @escaping (String?) -> Void) {
         predict(from: image) { prediction in
             completion(prediction?.category.title)
@@ -46,11 +54,7 @@ enum CatalogCategoryClassifier {
                 try handler.perform([request])
                 let observation = (request.results as? [VNClassificationObservation])?
                     .max(by: { $0.confidence < $1.confidence })
-                let category = [
-                    "books": DonationCategory.books,
-                    "clothing": .clothing,
-                    "household_items": .household
-                ][observation?.identifier ?? ""]
+                let category = Self.category(for: observation?.identifier ?? "")
                 if let category, let observation, observation.confidence.isFinite {
                     prediction = Prediction(
                         category: category,
@@ -67,6 +71,90 @@ enum CatalogCategoryClassifier {
             DispatchQueue.main.async {
                 completion(prediction)
             }
+        }
+    }
+
+    /// Phân loại toàn bộ ảnh trong một lần nạp model rồi gộp xác suất bằng `AIPhotoAggregation`.
+    static func predictAll(from images: [UIImage], completion: @escaping (MultiPrediction?) -> Void) {
+        let preparedImages: [(cgImage: CGImage, orientation: CGImagePropertyOrientation)] = images.compactMap { image in
+            guard let cgImage = image.cgImage else { return nil }
+            return (cgImage, orientation(for: image.imageOrientation))
+        }
+
+        guard !preparedImages.isEmpty else {
+            DispatchQueue.main.async { completion(nil) }
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let multiPrediction: MultiPrediction?
+
+            do {
+                let startedAt = ProcessInfo.processInfo.systemUptime
+                let coreMLModel = try ReShare_v8_baseline_01(
+                    configuration: MLModelConfiguration()
+                ).model
+                let visionModel = try VNCoreMLModel(for: coreMLModel)
+
+                var perPhotoScores: [[String: Double]] = []
+                perPhotoScores.reserveCapacity(preparedImages.count)
+
+                for item in preparedImages {
+                    let scores: [String: Double]? = autoreleasepool {
+                        let request = VNCoreMLRequest(model: visionModel)
+                        let handler = VNImageRequestHandler(
+                            cgImage: item.cgImage,
+                            orientation: item.orientation,
+                            options: [:]
+                        )
+                        do {
+                            try handler.perform([request])
+                            guard let observations = request.results as? [VNClassificationObservation] else {
+                                return nil
+                            }
+                            var mapped: [String: Double] = [:]
+                            for observation in observations where observation.confidence.isFinite {
+                                mapped[observation.identifier] = Double(observation.confidence)
+                            }
+                            return mapped
+                        } catch {
+                            return nil
+                        }
+                    }
+
+                    if let scores {
+                        perPhotoScores.append(scores)
+                    }
+                }
+
+                if let aggregated = AIPhotoAggregation.aggregate(perPhotoScores),
+                   let category = Self.category(for: aggregated.label) {
+                    multiPrediction = MultiPrediction(
+                        category: category,
+                        confidence: aggregated.confidence,
+                        photoCount: aggregated.photoCount,
+                        photosDisagree: aggregated.photosDisagree,
+                        durationMs: (ProcessInfo.processInfo.systemUptime - startedAt) * 1000
+                    )
+                } else {
+                    multiPrediction = nil
+                }
+            } catch {
+                multiPrediction = nil
+            }
+
+            DispatchQueue.main.async {
+                completion(multiPrediction)
+            }
+        }
+    }
+
+    private static func category(for label: String) -> DonationCategory? {
+        switch label {
+        case "books": return .books
+        case "clothing": return .clothing
+        case "household_items": return .household
+        default: return nil
         }
     }
 
